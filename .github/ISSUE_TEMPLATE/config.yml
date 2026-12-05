@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security issue
+    url: https://github.com/arkwarden-io
+    about: Do NOT open a public issue for security problems. Open the repository the problem is in, go to its Security tab and choose "Report a vulnerability" (GitHub private vulnerability reporting).

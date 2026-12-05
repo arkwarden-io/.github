@@ -1,0 +1,59 @@
+name: Feature request
+description: Suggest an enhancement or new capability for an Arkwarden product.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do **not** include secrets, tokens, cloud credentials or private
+        Terraform in anything you paste below.
+  - type: dropdown
+    id: product
+    attributes:
+      label: Product
+      description: Which Arkwarden product is this about?
+      options:
+        - Import
+        - Refactor
+        - Graph
+        - Diagram
+        - MCP
+        - Packages
+        - Cloud
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, action ref or package version you are using, if relevant.
+    validations:
+      required: false
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: What is getting in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: Include an example command, workflow input or output if it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: Anything you have tried or considered instead.
+    validations:
+      required: false
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: No secrets
+      options:
+        - label: I have checked that nothing I pasted contains secrets, tokens, credentials or private infrastructure details.
+          required: true
