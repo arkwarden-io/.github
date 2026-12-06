@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with an Arkwarden product.
+description: Report a problem with an ArkWarden product.
 labels: ["bug"]
 body:
   - type: markdown
@@ -13,13 +13,17 @@ body:
     id: product
     attributes:
       label: Product
-      description: Which Arkwarden product is affected?
+      description: Which ArkWarden product is affected?
       options:
         - Import
         - Refactor
         - Graph
         - Diagram
+        - Runbooks
         - MCP
+        - Schema
+        - Nomenclature
+        - Launcher (arkwarden)
         - Packages
         - Cloud
     validations:

@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest an enhancement or new capability for an Arkwarden product.
+description: Suggest an enhancement or new capability for an ArkWarden product.
 labels: ["enhancement"]
 body:
   - type: markdown
@@ -11,13 +11,17 @@ body:
     id: product
     attributes:
       label: Product
-      description: Which Arkwarden product is this about?
+      description: Which ArkWarden product is this about?
       options:
         - Import
         - Refactor
         - Graph
         - Diagram
+        - Runbooks
         - MCP
+        - Schema
+        - Nomenclature
+        - Launcher (arkwarden)
         - Packages
         - Cloud
     validations:
