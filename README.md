@@ -16,4 +16,6 @@ to every public `arkwarden-io` repository that does not have its own copy.
 A repository's own copy of any of these takes precedence over the default. The
 [Uptime workflow](.github/workflows/uptime.yml) checks the public endpoints listed
 in the `UPTIME_URLS` variable every 15 minutes and opens an issue when one stops
-answering.
+answering. The run fails if `UPTIME_URLS` is unset, and a weekly job re-enables the
+workflow so GitHub does not disable the schedule after 60 days without repository
+activity.
