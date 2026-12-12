@@ -4,7 +4,7 @@ Advisories ArkWarden publishes, newest first.
 
 ## About upstream incidents
 
-Incidents in the toolchain our customers run (Terraform, OpenTofu, the providers), with what we changed and what customers should do. Published in the ArkWarden Trust Center.
+Incidents in the toolchain our customers run (Terraform, OpenTofu, the providers), with what we changed and what customers should do. Published in the ArkWarden Trust Center, which lists them all at [arkwarden.io/trust-center/advisories](https://arkwarden.io/trust-center/advisories).
 
 | Date | Advisory |
 | --- | --- |
