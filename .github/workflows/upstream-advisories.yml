@@ -1,0 +1,157 @@
+name: Upstream advisories
+
+# Daily watch for security advisories in the toolchain ArkWarden's products and
+# customers run: Terraform, OpenTofu and the providers we pin. It reads three public
+# sources and opens one issue, labelled `upstream-advisory`, per advisory it has not
+# seen before:
+#
+#   1. HashiCorp security bulletins (HCSEC), the Security category of
+#      discuss.hashicorp.com. Bulletins about Vault, Consul, Nomad or Boundary alone
+#      are skipped; every other bulletin, including ones about HashiCorp's own
+#      systems, is opened.
+#   2. The repository advisories of opentofu/opentofu and hashicorp/terraform.
+#   3. The GitHub Advisory Database, for the Go packages in WATCHED_PACKAGES.
+#
+# An advisory is known when an issue of any state already has its id in the title,
+# so closing an issue never re-opens it. Only advisories published in the last
+# LOOKBACK_DAYS are considered, so a missed run is caught up and the first run does
+# not open the whole history. Each issue links the review runbook
+# (security/upstream-incident-runbook.md), which sets the triage clock.
+#
+# Reads only public data; writes only issues. A source that cannot be read fails the
+# run after the others have been processed, so a broken feed is never a green run.
+on:
+  schedule:
+    - cron: "23 6 * * *"
+    - cron: "41 3 * * 1" # weekly keepalive
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    if: github.event.schedule != '41 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LOOKBACK_DAYS: "14"
+      HCSEC_CATEGORY_URL: https://discuss.hashicorp.com/c/security/52.json
+      HCSEC_SKIP: '^HCSEC-[0-9-]+ - (Vault|Consul|Nomad|Boundary)\b'
+      REPO_ADVISORY_SOURCES: opentofu/opentofu hashicorp/terraform
+      WATCHED_PACKAGES: >-
+        github.com/hashicorp/terraform,
+        github.com/opentofu/opentofu,
+        github.com/hashicorp/terraform-provider-aws,
+        github.com/hashicorp/terraform-provider-azurerm,
+        github.com/hashicorp/terraform-provider-google,
+        github.com/hashicorp/terraform-provider-google-beta,
+        github.com/Azure/terraform-provider-azapi,
+        github.com/hashicorp/go-getter,
+        github.com/hashicorp/hcl/v2
+      RUNBOOK_URL: https://github.com/arkwarden-io/.github/blob/main/security/upstream-incident-runbook.md
+    steps:
+      - name: Open an issue for each new advisory
+        shell: bash
+        run: |
+          set -uo pipefail
+          since=$(date -u -d "-${LOOKBACK_DAYS} days" +%FT%TZ)
+          gh label create upstream-advisory --color b60205 \
+            --description "Upstream security advisory to triage" >/dev/null 2>&1 || true
+          known=$(gh issue list --label upstream-advisory --state all --limit 1000 \
+            --json title --jq '.[].title')
+          failed=0
+
+          # open_issue ID TITLE URL PUBLISHED SOURCE
+          open_issue() {
+            local id=$1 title=$2 url=$3 published=$4 source=$5
+            if grep -qF -- "[$id]" <<< "$known"; then
+              echo "known  $id"
+              return
+            fi
+            local body
+            body=$(printf '%s\n\n- Source: %s\n- Published: %s\n- Link: %s\n\nTriage within one working day, following the [review runbook](%s): decide whether it affects our products, our CI or our customers, and record the decision on this issue.' \
+              "$title" "$source" "$published" "$url" "$RUNBOOK_URL")
+            if gh issue create --label upstream-advisory --title "[$id] ${title:0:200}" --body "$body" >/dev/null; then
+              echo "opened $id"
+              known+=$'\n'"[$id]"
+            else
+              echo "::error::could not open an issue for $id"
+              failed=1
+            fi
+          }
+
+          # 1. HashiCorp security bulletins.
+          if hcsec=$(curl -fsS --max-time 30 "$HCSEC_CATEGORY_URL"); then
+            while IFS=$'\t' read -r id title url published; do
+              [ -z "$id" ] && continue
+              if grep -qE -- "$HCSEC_SKIP" <<< "$title"; then
+                echo "skip   $id (product not in scope)"
+                continue
+              fi
+              open_issue "$id" "$title" "$url" "$published" "HashiCorp security bulletin"
+            done < <(jq -r --arg since "$since" '
+              .topic_list.topics[]
+              | select(.created_at >= $since)
+              | (.title | capture("^(?<id>HCSEC-[0-9]+-[0-9]+)")?.id) as $id
+              | select($id != null)
+              # HashiCorp has reused a bulletin number for two topics, so the topic id
+              # is part of the key.
+              | ["\($id) t\(.id)", .title, "https://discuss.hashicorp.com/t/\(.slug)/\(.id)", .created_at]
+              | @tsv' <<< "$hcsec")
+          else
+            echo "::error::could not read the HashiCorp security bulletins"
+            failed=1
+          fi
+
+          # 2. Repository advisories of the upstream projects.
+          for repo in $REPO_ADVISORY_SOURCES; do
+            if advisories=$(gh api "repos/$repo/security-advisories?state=published&per_page=100"); then
+              while IFS=$'\t' read -r id title url published; do
+                [ -z "$id" ] && continue
+                open_issue "$id" "$title" "$url" "$published" "$repo repository advisory"
+              done < <(jq -r --arg since "$since" '
+                .[] | select(.published_at >= $since)
+                | [.ghsa_id, .summary, .html_url, .published_at] | @tsv' <<< "$advisories")
+            else
+              echo "::error::could not read the advisories of $repo"
+              failed=1
+            fi
+          done
+
+          # 3. The GitHub Advisory Database, for the watched Go packages.
+          packages=$(tr -d ' \n' <<< "$WATCHED_PACKAGES")
+          if advisories=$(gh api "advisories?ecosystem=go&affects=$packages&per_page=100&sort=published&direction=desc"); then
+            while IFS=$'\t' read -r id title url published; do
+              [ -z "$id" ] && continue
+              open_issue "$id" "$title" "$url" "$published" "GitHub Advisory Database"
+            done < <(jq -r --arg since "$since" '
+              .[] | select(.published_at >= $since)
+              | [.ghsa_id, .summary, .html_url, .published_at] | @tsv' <<< "$advisories")
+          else
+            echo "::error::could not read the GitHub Advisory Database"
+            failed=1
+          fi
+
+          exit "$failed"
+
+  keepalive:
+    if: github.event.schedule == '41 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Re-enable this workflow
+        shell: bash
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/upstream-advisories.yml/enable"
