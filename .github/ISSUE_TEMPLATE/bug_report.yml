@@ -19,6 +19,7 @@ body:
         - Refactor
         - Graph
         - Diagram
+        - Blastmap
         - Runbooks
         - MCP
         - Schema
