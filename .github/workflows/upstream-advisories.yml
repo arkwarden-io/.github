@@ -70,6 +70,16 @@ jobs:
             --json title --jq '.[].title')
           failed=0
 
+          # fence TEXT: TEXT as a code block, which GitHub shows as it is. The summary
+          # of an advisory is written by someone else, so in the body of an issue it
+          # must not @mention anyone (a notification) or carry a live link or image.
+          # The fence is longer than any run of backticks in the text.
+          fence() {
+            local text=$1 ticks='```'
+            while [[ $text == *"$ticks"* ]]; do ticks+='`'; done
+            printf '%s\n%s\n%s' "$ticks" "$text" "$ticks"
+          }
+
           # open_issue ID TITLE URL PUBLISHED SOURCE
           open_issue() {
             local id=$1 title=$2 url=$3 published=$4 source=$5
@@ -79,7 +89,7 @@ jobs:
             fi
             local body
             body=$(printf '%s\n\n- Source: %s\n- Published: %s\n- Link: %s\n\nTriage within one working day, following the [review runbook](%s): decide whether it affects our products, our CI or our customers, and record the decision on this issue.' \
-              "$title" "$source" "$published" "$url" "$RUNBOOK_URL")
+              "$(fence "$title")" "$source" "$published" "$url" "$RUNBOOK_URL")
             if gh issue create --label upstream-advisory --title "[$id] ${title:0:200}" --body "$body" >/dev/null; then
               echo "opened $id"
               known+=$'\n'"[$id]"
