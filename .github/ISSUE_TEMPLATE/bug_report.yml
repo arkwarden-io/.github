@@ -17,6 +17,7 @@ body:
       options:
         - Import
         - Refactor
+        - Scan
         - Graph
         - Diagram
         - Blastmap

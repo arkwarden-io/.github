@@ -8,6 +8,7 @@ ArkWarden makes cloud infrastructure and Terraform easier to bring under control
 | --- | --- |
 | [**Import**](https://github.com/arkwarden-io/arkwarden-import) | Imports existing AWS, Azure and Google Cloud resources into Terraform or OpenTofu code that reads as if it were written by hand. |
 | [**Refactor**](https://github.com/arkwarden-io/arkwarden-refactor) | A GitHub Action that fixes Terraform to best practice in your own CI and opens one pull request per concern. |
+| [**Scan**](https://github.com/arkwarden-io/arkwarden-scan) | A deterministic, model-free scanner for Terraform: formatting, validation, linting, misconfiguration, policy and secret checks reported as one set of findings, from a command line or a GitHub Action. |
 | [**Diagram**](https://github.com/arkwarden-io/arkwarden-diagram) | Turns a plain-English brief or a diagram into reviewed Terraform or OpenTofu for AWS, Azure and Google Cloud, and turns Terraform back into a diagram. |
 | [**Graph**](https://github.com/arkwarden-io/arkwarden-graph) | A read-only graph of your cloud estate and Terraform that people and coding agents query with cited SQL. |
 | [**Blastmap**](https://github.com/arkwarden-io/arkwarden-blastmap) | Scan's map view: plots findings from any scanner (SARIF) on your architecture map and traces how each one spreads through the components it touches. Runs offline, as a command line tool or a GitHub Action. |
@@ -25,7 +26,7 @@ ArkWarden makes cloud infrastructure and Terraform easier to bring under control
 
 ## Licences
 
-The engines (Import, Refactor, Diagram, Graph, Blastmap, Runbooks and MCP) are AGPL-3.0-only. The schemas, Nomenclature and the launcher are Apache-2.0. Each repository's `LICENSE` is the authority.
+The engines (Import, Refactor, Scan, Diagram, Graph, Blastmap, Runbooks and MCP) are AGPL-3.0-only. The schemas, Nomenclature and the launcher are Apache-2.0. Each repository's `LICENSE` is the authority.
 
 ## Help and security
 
