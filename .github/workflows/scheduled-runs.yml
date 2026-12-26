@@ -1,0 +1,119 @@
+name: Scheduled runs
+
+# Daily check that the scheduled workflows of ArkWarden's public repositories pass. A
+# nightly test that fails shows on no pull request, so nobody sees it. For each workflow
+# it looks at the last finished run on the default branch, started by the schedule or by
+# hand, and opens an issue labelled `scheduled-run` when that run failed. When the
+# workflow passes again, the issue gets a comment and is closed.
+#
+# Only workflows with a scheduled run in the last LOOKBACK_DAYS count. The uptime check
+# opens issues of its own, and is left out.
+#
+# Reads only public data; writes only issues. A repository that cannot be read fails the
+# run after the others have been checked, so a gap is never a green run.
+on:
+  schedule:
+    - cron: "37 13 * * *"
+    - cron: "53 3 * * 1" # weekly keepalive
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event.schedule != '53 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      LOOKBACK_DAYS: "8"
+      SKIP: .github/workflows/uptime.yml
+    steps:
+      - name: Check the last run of each scheduled workflow
+        shell: bash
+        run: |
+          set -uo pipefail
+          since=$(date -u -d "-${LOOKBACK_DAYS} days" +%F)
+          gh label create scheduled-run --color d93f0b \
+            --description "A scheduled workflow fails" >/dev/null 2>&1 || true
+          if ! open=$(gh issue list --label scheduled-run --state open --limit 200 --json number,title) ||
+            ! repos=$(gh api --paginate "orgs/$OWNER/repos?type=public&per_page=100" \
+              --jq '.[] | select(.archived | not) | [.name, .default_branch] | @tsv'); then
+            echo "::error::could not list the open issues or the repositories"
+            exit 1
+          fi
+          failed=0
+
+          # check REPO BRANCH ID NAME: one workflow. The backticks are Markdown.
+          # shellcheck disable=SC2016
+          check() {
+            local repo=$1 branch=$2 id=$3 name=$4 scheduled last conclusion url run title issue jobs
+            local runs="repos/$OWNER/$repo/actions/workflows/$id/runs?branch=$branch"
+            scheduled=$(gh api "$runs&event=schedule&created=%3E%3D$since&per_page=1" --jq .total_count) || return 1
+            [ "$scheduled" -gt 0 ] || return 0
+            # A cancelled or skipped run says nothing either way.
+            last=$(gh api "$runs&status=completed&per_page=30" --jq '
+              [.workflow_runs[]
+                | select(.event == "schedule" or .event == "workflow_dispatch")
+                | select(.conclusion | IN("success", "failure", "timed_out", "startup_failure"))][0]
+              | select(. != null) | [.conclusion, .html_url, .id] | @tsv') || return 1
+            [ -n "$last" ] || return 0
+            IFS=$'\t' read -r conclusion url run <<< "$last"
+            title="Scheduled run fails: $repo, $name"
+            issue=$(jq -r --arg title "$title" 'map(select(.title == $title)) | .[0].number // empty' <<< "$open")
+            if [ "$conclusion" = success ]; then
+              echo "OK     $repo: $name"
+              if [ -n "$issue" ]; then
+                gh issue comment "$issue" --body "It passes again: $url" >/dev/null &&
+                  gh issue close "$issue" --reason completed >/dev/null || return 1
+              fi
+              return 0
+            fi
+            echo "::warning::FAILS $repo: $name $url"
+            [ -z "$issue" ] || return 0
+            jobs=$(gh api --paginate "repos/$OWNER/$repo/actions/runs/$run/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "- `" + .name + "`"') || return 1
+            gh issue create --title "$title" --label scheduled-run --body "$(
+              printf 'The last scheduled or manual run on `%s` ended with `%s`: %s\n\n%s\n\nThis issue closes by itself when the workflow passes again.' \
+                "$branch" "$conclusion" "$url" "$jobs")" >/dev/null
+          }
+
+          while IFS=$'\t' read -r repo branch; do
+            if ! workflows=$(gh api --paginate "repos/$OWNER/$repo/actions/workflows?per_page=100" \
+              --jq '.workflows[] | select(.state == "active") | [.id, .path, .name] | @tsv'); then
+              echo "::error::could not read the workflows of $repo"
+              failed=1
+              continue
+            fi
+            while IFS=$'\t' read -r id path name; do
+              [ -n "$id" ] || continue
+              [ "$repo/$path" = "${GH_REPO#*/}/$SKIP" ] && continue
+              if ! check "$repo" "$branch" "$id" "$name"; then
+                echo "::error::could not check $repo: $name"
+                failed=1
+              fi
+            done <<< "$workflows"
+          done <<< "$repos"
+          exit "$failed"
+
+  keepalive:
+    if: github.event.schedule == '53 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Re-enable this workflow
+        shell: bash
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/scheduled-runs.yml/enable"
