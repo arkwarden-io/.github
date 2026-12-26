@@ -20,3 +20,7 @@ answering. It checks the model proxy too, at the address in the `UPTIME_PROXY_UR
 only "the proxy". The run fails if `UPTIME_URLS` is unset, and a weekly job re-enables the
 workflow so GitHub does not disable the schedule after 60 days without repository
 activity.
+
+The [Scheduled runs workflow](.github/workflows/scheduled-runs.yml) checks once a day that
+the scheduled workflows of the public repositories pass, and opens an issue labelled
+`scheduled-run` for each one whose last run failed. The issue closes when it passes again.
