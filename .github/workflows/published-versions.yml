@@ -1,0 +1,169 @@
+name: Published versions
+
+# Daily check that what ArkWarden published can be installed and started, the way a user
+# does it: from npm, PyPI, the GitHub releases and Import's install.sh, on a clean
+# machine. The products' own tests run before a release, so a package that is broken in
+# the registry, or that a new version of a dependency breaks later, shows nowhere else.
+#
+# It takes the newest version of each. When a job fails, "Scheduled runs" opens the
+# issue, and closes it when the check passes again. No job has a token.
+on:
+  schedule:
+    - cron: "11 5 * * *"
+  pull_request:
+    paths: [.github/workflows/published-versions.yml]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  npm:
+    name: npm ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: arkwarden
+            run: arkwarden version | grep -E 'v[0-9]+\.'
+          - package: "@arkwarden/scan"
+            run: arkwarden-scan --version | grep -E '^[0-9]+\.'
+          - package: "@arkwarden/refactor"
+            run: arkwarden-refactor --help | grep usage
+          # A real handshake. A server that speaks only a newer protocol answers with the
+          # versions it supports, which shows that it starts just as well.
+          - package: "@arkwarden/mcp"
+            run: >-
+              echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
+              | timeout 60 arkwarden-mcp | grep -E '"(serverInfo|supported)"'
+          - package: "@arkwarden/import"
+            run: node -e 'import("@arkwarden/import").then((m) => { if (!m.Client) throw new Error("no Client"); })'
+          - package: "@arkwarden/import-aws"
+            run: arkwarden-import --version
+          - package: "@arkwarden/import-azure"
+            run: arkwarden-import --version
+          - package: "@arkwarden/import-google"
+            run: arkwarden-import --version
+          - package: "@arkwarden/hcl-parser"
+            run: node -e 'import("@arkwarden/hcl-parser").then((m) => { if (!m.parse) throw new Error("no parse"); })'
+          - package: "@arkwarden/nomenclature"
+            run: node -e 'import("@arkwarden/nomenclature/aws").then((m) => { if (!Object.keys(m).length) throw new Error("no exports"); })'
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install and start it
+        env:
+          PACKAGE: ${{ matrix.package }}
+          COMMAND: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          npm init --yes > /dev/null
+          npm install --no-audit --no-fund "$PACKAGE"
+          npm ls "$PACKAGE"
+          PATH="$PWD/node_modules/.bin:$PATH" bash -euo pipefail -c "$COMMAND"
+
+  pypi:
+    name: PyPI ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: arkwarden
+            run: arkwarden version | grep -E 'v[0-9]+\.'
+          - package: arkwarden-import
+            run: python -c 'import arkwarden_import'
+          - package: arkwarden-import-aws
+            run: python -c 'import arkwarden_import_aws'
+          - package: arkwarden-import-azure
+            run: python -c 'import arkwarden_import_azure'
+          - package: arkwarden-import-google
+            run: python -c 'import arkwarden_import_google'
+    steps:
+      - name: Install and start it
+        env:
+          PACKAGE: ${{ matrix.package }}
+          COMMAND: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          python3 -m venv venv
+          venv/bin/pip install --quiet --disable-pip-version-check "$PACKAGE"
+          venv/bin/pip show "$PACKAGE" | head -2
+          PATH="$PWD/venv/bin:$PATH" bash -euo pipefail -c "$COMMAND"
+
+  # The files of the newest GitHub release, checked against its checksums.
+  release:
+    name: Release ${{ matrix.tool }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [graph, runbooks, diagram, blastmap]
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Download, check and start it
+        env:
+          TOOL: ${{ matrix.tool }}
+        run: |
+          set -euo pipefail
+          name="arkwarden-$TOOL"
+          repo="https://github.com/arkwarden-io/$name/releases"
+          # the redirect of releases/latest names the tag, with no API call to be rate limited
+          tag="$(curl -fsS --retry 3 -o /dev/null -w '%{redirect_url}' "$repo/latest")"
+          tag="${tag##*/}"
+          echo "$name $tag"
+          get() { curl -fsSL --retry 3 -O "$repo/download/$tag/$1"; }
+          case "$TOOL" in
+            graph | runbooks)
+              file="${name}_${tag#v}_linux_amd64.tar.gz"
+              sums="${name}_${tag#v}_SHA256SUMS"
+              ;;
+            diagram)
+              file="$name-${tag#v}.mjs"
+              sums=SHA256SUMS
+              ;;
+            blastmap)
+              file="$name.mjs"
+              sums=SHA256SUMS
+              ;;
+          esac
+          get "$file"
+          get "$sums"
+          grep -E "[ *]$file\$" "$sums" | sha256sum --check --strict
+          case "$file" in
+            *.tar.gz) tar -xzf "$file" && "./$name" --version ;;
+            *.mjs) node "$file" --version ;;
+          esac
+
+  import:
+    name: Import install.sh ${{ matrix.cloud }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud: [aws, azure, google]
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Install with the signature check, and start it
+        env:
+          ARKWARDEN_IMPORT_CLOUD: ${{ matrix.cloud }}
+          ARKWARDEN_IMPORT_INSTALL_DIR: ${{ github.workspace }}/bin
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/arkwarden-io/arkwarden-import/main/install.sh | sh
+          bin/arkwarden-import --version
