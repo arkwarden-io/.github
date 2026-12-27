@@ -67,6 +67,7 @@ jobs:
           COMMAND: ${{ matrix.run }}
         run: |
           set -euo pipefail
+          mkdir app && cd app # npm refuses a package named after this repository's folder
           npm init --yes > /dev/null
           npm install --no-audit --no-fund "$PACKAGE"
           npm ls "$PACKAGE"
