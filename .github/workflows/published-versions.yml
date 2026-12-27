@@ -85,12 +85,13 @@ jobs:
             run: arkwarden version | grep -E 'v[0-9]+\.'
           - package: arkwarden-import
             run: python -c 'import arkwarden_import'
+          # these carry the binary for their cloud
           - package: arkwarden-import-aws
-            run: python -c 'import arkwarden_import_aws'
+            run: python -c 'import pathlib, subprocess, arkwarden_import_aws as p; subprocess.run([pathlib.Path(p.__file__).parent / "bin" / "arkwarden-import", "--version"], check=True)'
           - package: arkwarden-import-azure
-            run: python -c 'import arkwarden_import_azure'
+            run: python -c 'import pathlib, subprocess, arkwarden_import_azure as p; subprocess.run([pathlib.Path(p.__file__).parent / "bin" / "arkwarden-import", "--version"], check=True)'
           - package: arkwarden-import-google
-            run: python -c 'import arkwarden_import_google'
+            run: python -c 'import pathlib, subprocess, arkwarden_import_google as p; subprocess.run([pathlib.Path(p.__file__).parent / "bin" / "arkwarden-import", "--version"], check=True)'
     steps:
       - name: Install and start it
         env:
@@ -100,7 +101,7 @@ jobs:
           set -euo pipefail
           python3 -m venv venv
           venv/bin/pip install --quiet --disable-pip-version-check "$PACKAGE"
-          venv/bin/pip show "$PACKAGE" | head -2
+          venv/bin/pip freeze
           PATH="$PWD/venv/bin:$PATH" bash -euo pipefail -c "$COMMAND"
 
   # The files of the newest GitHub release, checked against its checksums.
