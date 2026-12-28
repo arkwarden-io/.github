@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/arkwarden-io/.github/main/brand/logo-white.svg">
+  <img alt="ArkWarden" src="https://raw.githubusercontent.com/arkwarden-io/.github/main/brand/logo-black.svg" width="240">
+</picture>
+
 # ArkWarden
 
 ArkWarden makes cloud infrastructure and Terraform easier to bring under control. The tools are separate: use one, or several, each on its own. Everything is at [arkwarden.io](https://arkwarden.io).
